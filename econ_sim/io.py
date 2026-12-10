@@ -167,10 +167,10 @@ def save_outputs(output_dir: Path, **frames):
         df.to_csv(output_dir / f"{name}.csv", index=False)
 
     # This workbook is convenience output when the project is run locally in PyCharm.
-    excel_path = output_dir / "Simulation_Output_Phase4A.xlsx"
+    excel_path = output_dir / "Simulation_Output_Phase5B.xlsx"
     with pd.ExcelWriter(excel_path, engine="openpyxl") as writer:
         preferred = [
-            "yearly_summary", "monthly_macro", "households", "companies",
+            "yearly_summary", "monthly_macro", "monetary_monthly", "policy_history", "households", "companies",
             "products_seed", "products_final", "product_events", "production",
             "basket_calibration", "household_income_monthly", "government_monthly", "company_events", "market_events"
         ]

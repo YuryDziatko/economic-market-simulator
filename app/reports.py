@@ -15,6 +15,7 @@ from econ_sim import ScenarioComparison, SimulationResult
 CORE_SIMULATION_FRAMES = (
     "yearly_summary",
     "monthly_macro",
+    "monetary_monthly",
     "household_income_monthly",
     "government_monthly",
     "policy_history",

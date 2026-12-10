@@ -53,6 +53,11 @@ class SimulationResult:
         """Small JSON-friendly KPI payload for a web/API response."""
         final = self.final_year
         return {
+            "money_supply": float(final.get("Money_Supply_End", 0.0)),
+            "money_growth": float(final.get("Money_Growth_YoY", 0.0)),
+            "money_velocity": float(final.get("GDP_Velocity", 0.0)),
+            "net_money_issuance": float(final.get("Net_Money_Issuance", 0.0)),
+            "liquidity_constrained_months": int(final.get("Liquidity_Constrained_Months", 0)),
             "period0_monthly_gdp": float(self.period0_gdp),
             "period0_annualized_gdp": float(self.period0_gdp * 12.0),
             "starting_households": int(self.config.num_households),
@@ -78,9 +83,21 @@ class SimulationResult:
             "products_retired_final_year": int(final.get("Products_Retired", 0)) if final else 0,
         }
 
+    @property
+    def monetary_monthly(self) -> pd.DataFrame:
+        """Monthly money stock and aggregate-turnover diagnostics; not sector balance sheets."""
+        columns = ["Period_Month", "Year", "Month_in_Year", "Nominal_GDP_Monthly",
+            "Real_GDP_Monthly_Base_Prices", "GDP_Deflator_Index", "CPI_Index", "Policy_Interest_Rate",
+            "Money_Supply_Begin", "Net_Money_Issuance", "Money_Supply_End", "Average_Money_Supply",
+            "Money_Stock_Accounting_Gap", "GDP_Velocity_Annualized", "Sales_Turnover_Annualized",
+            "MV_PQ_Accounting_Gap", "Liquidity_Spending_Limit", "Liquidity_Unconstrained_Purchases",
+            "Liquidity_Demand_Scale", "Liquidity_Demand_Reduction"]
+        return self.monthly_macro[columns].copy()
+
     def frames(self) -> dict[str, pd.DataFrame]:
         return {
             "yearly_summary": self.yearly_summary,
+            "monetary_monthly": self.monetary_monthly,
             "monthly_macro": self.monthly_macro,
             "households": self.households,
             "companies": self.companies,

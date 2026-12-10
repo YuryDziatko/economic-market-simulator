@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from .central_bank import decide_rate, lagged_rate
+from .monetary import initial_money, advance_money, liquidity_scale, monetary_metrics, MoneyPeriod
 
 import numpy as np
 import pandas as pd
@@ -280,7 +281,10 @@ def simulate(
         "Prior_Year_Real_GDP_Growth": 0.0,
     }]
 
+    money_stock = initial_money(base_gdp_monthly, config.initial_money_velocity)
+    initial_money_period = MoneyPeriod(money_stock, 0., money_stock, money_stock, money_stock * config.money_velocity_ceiling / 12)
     monthly_rows.append({
+        **monetary_metrics(initial_money_period, base_gdp_monthly, base_gdp_monthly, base_gdp_monthly, base_gdp_monthly, 1.),
         "Period_Month": 0,
         "Year": 0,
         "Month_in_Year": 0,
@@ -769,6 +773,19 @@ def simulate(
             current_production,
             investment_demand,
         )
+        # Phase 5B: monetary turnover limits final purchases, not production or prices.
+        money_period = advance_money(money_stock, config.annual_money_growth,
+            config.money_velocity_ceiling, consumption_rate, neutral_interest_rate,
+            config.money_rate_sensitivity)
+        money_stock = money_period.closing
+        unconstrained_purchases = float(np.sum((household_demand + government_demand_qty + investment_demand_qty) * current_prices))
+        money_scale = liquidity_scale(unconstrained_purchases, money_period.turnover_limit, config.money_mode)
+        household_demand *= money_scale
+        government_demand_qty *= money_scale
+        investment_demand_qty *= money_scale
+        planned_spending *= money_scale
+        government_planned_spending *= money_scale
+        investment_planned_spending *= money_scale
         demand = household_demand + government_demand_qty + investment_demand_qty
 
         inventory_start = inventory.copy()
@@ -896,6 +913,7 @@ def simulate(
         )
 
         monthly_rows.append({
+            **monetary_metrics(money_period, nominal_gdp, real_gdp, unconstrained_purchases, float(sales_value.sum()), money_scale),
             "Period_Month": t,
             "Year": year,
             "Month_in_Year": month_in_year,
@@ -1245,6 +1263,15 @@ def simulate(
         yearly_rows.append({
             "Year": year,
             "Nominal_GDP": nominal_flow,
+            "Money_Supply_End": float(end["Money_Supply_End"]),
+            "Average_Money_Supply": float(y["Average_Money_Supply"].mean()),
+            "Net_Money_Issuance": float(y["Net_Money_Issuance"].sum()),
+            "Money_Growth_YoY": float(end["Money_Supply_End"] / y.iloc[0]["Money_Supply_Begin"] - 1),
+            "GDP_Velocity": nominal_flow / float(y["Average_Money_Supply"].mean()),
+            "Liquidity_Demand_Reduction": float(y["Liquidity_Demand_Reduction"].sum()),
+            "Liquidity_Constrained_Months": int((y["Liquidity_Demand_Scale"] < 1 - 1e-10).sum()),
+            "Max_Money_Stock_Gap": float(y["Money_Stock_Accounting_Gap"].abs().max()),
+            "Max_MV_PQ_Gap": float(y["MV_PQ_Accounting_Gap"].abs().max()),
             "Nominal_GDP_Growth_YoY": nominal_flow / prev_nominal_flow - 1.0,
             "Real_GDP_Base_Prices": real_flow,
             "Real_GDP_Growth_YoY": real_flow / prev_real_flow - 1.0,

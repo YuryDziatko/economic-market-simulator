@@ -123,6 +123,13 @@ class SimulationConfig:
     cb_consumption_lag: int = 3
     cb_investment_lag: int = 6
 
+    # Phase 5B: aggregate money stock; accounting mode preserves Phase 5A behavior.
+    money_mode: str = "accounting"
+    initial_money_velocity: float = 1.5
+    annual_money_growth: float = 0.04
+    money_velocity_ceiling: float = 2.25
+    money_rate_sensitivity: float = 2.0
+
     @classmethod
     def from_mapping(cls, values: dict[str, Any]) -> "SimulationConfig":
         """Create a config from a dict such as General_Settings key/value pairs."""
@@ -165,6 +172,12 @@ class SimulationConfig:
         return asdict(self)
 
     def validate(self) -> None:
+        if self.money_mode not in {"accounting", "liquidity"}:
+            raise ValueError("money_mode must be accounting or liquidity")
+        for name, low, high in (("initial_money_velocity", .1, 20), ("annual_money_growth", -.5, 1), ("money_velocity_ceiling", .1, 30), ("money_rate_sensitivity", 0, 20)):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+                raise ValueError(f"{name} must be numeric in [{low}, {high}]")
         if self.central_bank_mode not in {"fixed", "inflation_targeting", "dual_mandate"}:
             raise ValueError("Invalid central_bank_mode")
         for name in ("cb_inflation_response", "cb_output_response"):

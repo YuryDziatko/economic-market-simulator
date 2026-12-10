@@ -314,3 +314,16 @@ The current model includes asymmetric nominal price adjustment, inflation expect
 ## Phase 5A — Central bank
 
 See [PHASE5A_CENTRAL_BANK.md](PHASE5A_CENTRAL_BANK.md) for the monetary policy modes, quarterly decisions, lagged transmission, dashboard and test instructions.
+
+## Phase 5B: monetary accounting and transaction liquidity
+
+See [PHASE5B_MONETARY_ACCOUNTING.md](PHASE5B_MONETARY_ACCOUNTING.md) for the money stock, GDP velocity, two operating modes, new dashboard controls and report fields, limitations and tested examples. Accounting-only mode is the default and preserves Phase 5A demand behavior. The optional liquidity ceiling is experimental; the project does not yet simulate bank balance sheets or sector cash balances.
+
+```python
+config = SimulationConfig.from_excel("data/Simulation_Settings.xlsx").with_overrides(
+    money_mode="liquidity", annual_money_growth=0.04, money_velocity_ceiling=1.5,
+    simulation_years=5, interest_rate=0.03,
+)
+result = run_simulation(config)
+print(result.monetary_monthly.tail())
+```

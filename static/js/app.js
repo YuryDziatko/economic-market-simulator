@@ -1,5 +1,6 @@
 const integerFields = new Set(["simulation_years", "num_households", "num_companies"]);
 const percentFields = new Set([
+  "annual_money_growth",
   "tax_rate",
   "corporate_profit_tax_rate",
   "annual_inflation",
@@ -19,6 +20,7 @@ const percentFields = new Set([
   "max_investment_share_of_funds",
 ]);
 const baselineFields = [
+  "money_mode", "annual_money_growth", "initial_money_velocity", "money_velocity_ceiling", "money_rate_sensitivity",
   "central_bank_mode",
   "simulation_years", "num_households", "num_companies", "target_gini",
   "tax_rate", "corporate_profit_tax_rate", "annual_inflation", "demographic_growth",
@@ -31,6 +33,7 @@ const baselineFields = [
   "max_monthly_capacity_growth", "max_investment_share_of_funds",
 ];
 const scenarioPercentFields = new Set([
+  "annual_money_growth",
   "tax_rate", "corporate_profit_tax_rate", "annual_inflation",
   "demographic_growth", "annual_labor_productivity_growth", "product_innovation_chance",
   "interest_rate", "profit_retention_rate",
@@ -43,6 +46,8 @@ const charts = {};
 
 const PRESET_STORAGE_KEY = "economic-market-simulator-presets-v1";
 const BUILTIN_PRESETS = [
+  { name: "Tight money — liquidity experiment", overrides: { money_mode: "liquidity", annual_money_growth: -0.05 } },
+  { name: "Expanding money — liquidity experiment", overrides: { money_mode: "liquidity", annual_money_growth: 0.10 } },
   { name: "Automatic central bank — inflation", overrides: { central_bank_mode: "inflation_targeting" } },
   { name: "Automatic central bank — dual mandate", overrides: { central_bank_mode: "dual_mandate" } },
   { name: "Fixed / manual rate", overrides: { central_bank_mode: "fixed" } },
@@ -246,6 +251,11 @@ function renderSingleInterpretation(summary, yearly, config) {
   if (Number.isFinite(Number(summary.realized_investment))) bullets.push(`Private investment totaled ${compactMoney(Number(summary.realized_investment))} in the final year, building productive capital after depreciation.`);
   if (Number.isFinite(Number(summary.capacity_utilization))) bullets.push(`Productive capacity utilization ended at ${pct(Number(summary.capacity_utilization))}. Persistently high utilization encourages expansion investment; low utilization weakens it.`);
 
+  if (Number.isFinite(Number(summary.money_supply))) {
+    bullets.push(`The closing transaction-money stock was ${compactMoney(summary.money_supply)}, with ${pct(summary.money_growth)} annual growth. GDP velocity was ${decimal(summary.money_velocity)} turns per year, calculated from nominal GDP and average money stock.`);
+    if (config?.money_mode === "accounting") bullets.push("Money is tracked for accounting only in this run; changes in money growth do not change demand, GDP or inflation.");
+    else bullets.push(`The experimental liquidity ceiling constrained purchases in ${integer(summary.liquidity_constrained_months)} of the final 12 months. It limits spending rather than imposing a price level; it is not a banking or credit model.`);
+  }
   const startProducts = Number(summary.starting_products);
   const finalProducts = Number(summary.final_products);
   if (Number.isFinite(startProducts) && Number.isFinite(finalProducts) && finalProducts !== startProducts) {
@@ -273,6 +283,7 @@ function renderComparisonInterpretation(data, scenarioName) {
   const dg = byKey.public_debt_to_gdp;
   if (dg) bullets.push(`Debt/GDP is ${signedPctPoint(dg.Delta_Percentage_Points)} relative to baseline.`);
 
+  if (byKey.money_growth) bullets.push(`Money growth differs by ${signedPctPoint(byKey.money_growth.Delta_Percentage_Points)}; the liquidity ceiling constrained ${integer(scenario.liquidity_constrained_months)} months in the scenario's final year versus ${integer(base.liquidity_constrained_months)} in the baseline. Accounting-only mode does not alter spending.`);
   const direction = Number(scenario.nominal_gdp) >= Number(base.nominal_gdp) ? "larger" : "smaller";
   document.getElementById("interpretation").innerHTML = `<p><strong>${scenarioName}</strong> ends with a ${direction} nominal economy than the baseline. The bullets below isolate the main final-year differences while both runs use the same random seed.</p><ul>${bullets.map(b => `<li>${b}</li>`).join("")}</ul>`;
 }
@@ -447,7 +458,7 @@ function readBaselineOverrides() {
   for (const key of baselineFields) {
     const el = document.getElementById(key);
     if (!el || el.value === "") continue;
-    let value = key === "central_bank_mode" ? el.value : integerFields.has(key) ? parseInt(el.value, 10) : parseFloat(el.value);
+    let value = ["central_bank_mode", "money_mode"].includes(key) ? el.value : integerFields.has(key) ? parseInt(el.value, 10) : parseFloat(el.value);
     if (percentFields.has(key)) value /= 100;
     overrides[key] = value;
   }
@@ -465,6 +476,7 @@ function readBaselineOverrides() {
 
 function readScenarioOverrides() {
   const keys = [
+    "money_mode", "annual_money_growth", "initial_money_velocity", "money_velocity_ceiling", "money_rate_sensitivity",
     "central_bank_mode",
     "tax_rate", "corporate_profit_tax_rate", "annual_inflation",
     "demographic_growth", "annual_labor_productivity_growth", "product_innovation_chance",
@@ -474,7 +486,7 @@ function readScenarioOverrides() {
   for (const key of keys) {
     const el = document.getElementById(`scenario_${key}`);
     if (!el || el.value.trim() === "") continue;
-    let value = key === "central_bank_mode" ? el.value : parseFloat(el.value);
+    let value = ["central_bank_mode", "money_mode"].includes(key) ? el.value : parseFloat(el.value);
     if (scenarioPercentFields.has(key)) value /= 100;
     overrides[key] = value;
   }
@@ -501,7 +513,7 @@ function destroyCharts() {
   for (const key of Object.keys(charts)) delete charts[key];
 }
 
-function chartBaseOptions({ percent = false, gini = false, currency = false, xLabel = "Year" } = {}) {
+function chartBaseOptions({ percent = false, gini = false, currency = false, fractional = false, xLabel = "Year" } = {}) {
   return {
     responsive: true,
     maintainAspectRatio: false,
@@ -515,7 +527,7 @@ function chartBaseOptions({ percent = false, gini = false, currency = false, xLa
             const v = context.parsed.y;
             if (currency) return label + compactMoney(v);
             if (percent) return label + pct(v);
-            if (gini) return label + Number(v).toFixed(3);
+            if (gini || fractional) return label + Number(v).toFixed(3);
             return label + integer(v);
           },
         },
@@ -530,7 +542,7 @@ function chartBaseOptions({ percent = false, gini = false, currency = false, xLa
           callback(value) {
             if (currency) return compactMoney(value);
             if (percent) return `${Number((Number(value) * 100).toFixed(2))}%`;
-            if (gini) return Number(value).toFixed(2);
+            if (gini || fractional) return Number(value).toFixed(2);
             return integer(value);
           },
         },
@@ -565,6 +577,10 @@ function singleSeriesChart(id, rows, key, label, options = {}) {
 }
 
 function renderSingleCharts(rows) {
+  singleSeriesChart("moneySupplyChart", rows, "Money_Supply_End", "Money supply", { currency: true });
+  singleSeriesChart("moneyGrowthChart", rows, "Money_Growth_YoY", "Money growth", { percent: true });
+  singleSeriesChart("moneyVelocityChart", rows, "GDP_Velocity", "GDP velocity (annual turns)", { fractional: true });
+  singleSeriesChart("liquidityChart", rows, "Liquidity_Constrained_Months", "Months constrained");
   singleSeriesChart("gdpChart", rows, "Real_GDP_Base_Prices", "Real GDP", { currency: true });
   singleSeriesChart("gdpGrowthChart", rows, "Real_GDP_Growth_YoY", "Real GDP growth", { percent: true });
   singleSeriesChart("inflationChart", rows, "Inflation_YoY", "Inflation", { percent: true });
@@ -611,6 +627,10 @@ function comparisonMetricChart(id, rows, options = {}) {
 }
 
 function renderComparisonCharts(yearly, summaries, scenarioName) {
+  comparisonMetricChart("moneySupplyChart", yearly.money_supply, { currency: true });
+  comparisonMetricChart("moneyGrowthChart", yearly.money_growth, { percent: true });
+  comparisonMetricChart("moneyVelocityChart", yearly.money_velocity, { fractional: true });
+  comparisonMetricChart("liquidityChart", yearly.liquidity_months);
   comparisonMetricChart("gdpChart", yearly.gdp, { currency: true });
   comparisonMetricChart("gdpGrowthChart", yearly.gdp_growth, { percent: true });
   comparisonMetricChart("inflationChart", yearly.inflation, { percent: true });
@@ -668,6 +688,10 @@ function renderSingleCards(summary, yearly) {
     card("Private investment", compactMoney(summary.realized_investment)),
     card("Capital stock", compactMoney(summary.capital_stock)),
     card("Capacity utilization", pct(summary.capacity_utilization)),
+    card("Money supply", compactMoney(summary.money_supply)),
+    card("Money growth", pct(summary.money_growth)),
+    card("GDP velocity", decimal(summary.money_velocity)),
+    card("Liquidity-constrained months", integer(summary.liquidity_constrained_months)),
   ];
   document.getElementById("cards").innerHTML = cards.join("");
 }
@@ -704,6 +728,10 @@ function renderComparisonCards(data) {
     card("Private investment", compactMoney(summary.realized_investment), deltaFor("realized_investment")),
     card("Capital stock", compactMoney(summary.capital_stock), deltaFor("capital_stock")),
     card("Capacity utilization", pct(summary.capacity_utilization), deltaFor("capacity_utilization")),
+    card("Money supply", compactMoney(summary.money_supply), deltaFor("money_supply")),
+    card("Money growth", pct(summary.money_growth), deltaFor("money_growth")),
+    card("GDP velocity", decimal(summary.money_velocity), deltaFor("money_velocity")),
+    card("Liquidity-constrained months", integer(summary.liquidity_constrained_months), deltaFor("liquidity_constrained_months")),
   ];
   document.getElementById("cards").innerHTML = cards.join("");
 }

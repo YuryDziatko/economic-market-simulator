@@ -14,6 +14,10 @@ from .config import SimulationConfig
 # KPI metadata is intentionally centralized so the terminal, API, and future web UI
 # can all use the same labels and interpretation.
 KPI_REGISTRY: dict[str, dict[str, str]] = {
+    "money_supply": {"label": "Money supply", "unit": "currency", "delta": "percent"},
+    "money_growth": {"label": "Money growth", "unit": "percent", "delta": "pp"},
+    "money_velocity": {"label": "GDP velocity", "unit": "decimal", "delta": "absolute"},
+    "liquidity_constrained_months": {"label": "Liquidity-constrained months", "unit": "count", "delta": "absolute"},
     "nominal_gdp": {"label": "Nominal GDP", "unit": "currency", "delta": "percent"},
     "real_gdp_growth": {"label": "Real GDP growth", "unit": "percent", "delta": "pp"},
     "policy_interest_rate": {"label": "Policy interest rate", "unit": "percent", "delta": "pp"},
@@ -35,6 +39,7 @@ KPI_REGISTRY: dict[str, dict[str, str]] = {
 }
 
 DEFAULT_KPIS: tuple[str, ...] = (
+    "money_supply", "money_growth", "money_velocity", "liquidity_constrained_months",
     "nominal_gdp",
     "real_gdp_growth",
     "inflation",
@@ -142,6 +147,10 @@ class ScenarioComparison:
     def yearly_dashboard(self) -> dict[str, list[dict[str, Any]]]:
         """JSON-friendly datasets for the six charts planned for the web MVP."""
         metrics = {
+            "money_supply": "Money_Supply_End",
+            "money_growth": "Money_Growth_YoY",
+            "money_velocity": "GDP_Velocity",
+            "liquidity_months": "Liquidity_Constrained_Months",
             "gdp": "Real_GDP_Base_Prices",
             "gdp_growth": "Real_GDP_Growth_YoY",
             "inflation": "Inflation_YoY",
