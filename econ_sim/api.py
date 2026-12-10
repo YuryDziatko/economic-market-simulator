@@ -14,6 +14,7 @@ from .agents import DeterministicPolicyAgent
 from .engine import simulate
 from .households import generate_households
 from .io import load_products, load_settings, save_outputs
+from .trade import default_trade_weights, TRADE_FLOW_COLUMNS
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -53,6 +54,15 @@ class SimulationResult:
         """Small JSON-friendly KPI payload for a web/API response."""
         final = self.final_year
         return {
+            "exchange_rate": float(final.get("Exchange_Rate_End", self.config.initial_exchange_rate)),
+            "exports": float(final.get("Exports", 0.0)),
+            "imports": float(final.get("Imports", 0.0)),
+            "net_exports": float(final.get("Net_Exports", 0.0)),
+            "trade_balance_to_gdp": float(final.get("Trade_Balance_to_GDP", 0.0)),
+            "trade_openness": float(final.get("Trade_Openness", 0.0)),
+            "import_tariff_revenue": float(final.get("Import_Tariff_Revenue", 0.0)),
+            "import_consumption_share": float(final.get("Import_Consumption_Share", 0.0)),
+            "import_price_index": float(final.get("Import_Price_Index_End", 100.0)),
             "money_supply": float(final.get("Money_Supply_End", 0.0)),
             "money_growth": float(final.get("Money_Growth_YoY", 0.0)),
             "money_velocity": float(final.get("GDP_Velocity", 0.0)),
@@ -94,10 +104,23 @@ class SimulationResult:
             "Liquidity_Demand_Scale", "Liquidity_Demand_Reduction"]
         return self.monthly_macro[columns].copy()
 
+    @property
+    def trade_monthly(self) -> pd.DataFrame:
+        columns = ["Period_Month", "Year", "Month_in_Year", "Exchange_Rate_Begin", "Exchange_Rate_End",
+                   "Exchange_Rate_Change_MoM", "Foreign_Price_Index", "Import_Price_Index", "Export_Price_Index",
+                   *TRADE_FLOW_COLUMNS, "Trade_Balance_to_GDP", "Trade_Openness", "Import_Consumption_Share",
+                   "Domestic_Output_Value", "Domestic_Output_Real", "Nominal_GDP_Monthly", "Real_GDP_Monthly_Base_Prices",
+                   "Realized_Consumption_Sales", "Government_Purchases", "Realized_Investment", "Inventory_Investment_Nominal",
+                   "Government_Purchases_Real", "Private_Investment_Real", "Inventory_Investment_Real",
+                   "Nominal_GDP_Expenditure_Check", "Real_GDP_Expenditure_Check",
+                   "Nominal_GDP_Accounting_Gap", "Real_GDP_Accounting_Gap"]
+        return self.monthly_macro[columns].copy()
+
     def frames(self) -> dict[str, pd.DataFrame]:
         return {
             "yearly_summary": self.yearly_summary,
             "monetary_monthly": self.monetary_monthly,
+            "trade_monthly": self.trade_monthly,
             "monthly_macro": self.monthly_macro,
             "households": self.households,
             "companies": self.companies,
@@ -142,6 +165,9 @@ def run_simulation(
     products = load_products(product_path)
     products = prepare_products(products, tables["quantity"], tables["markets"], rng)
     period0_gdp = float(products["Revenue_P0"].sum())
+    trade_settings = tables["trade_settings"]
+    if trade_settings is None:
+        trade_settings = default_trade_weights(products)
 
     households = generate_households(
         config.num_households,
@@ -194,6 +220,7 @@ def run_simulation(
         rng=rng,
         policy_schedule=policy_schedule,
         policy_agent=policy_agent,
+        trade_settings=trade_settings,
     )
 
     result = SimulationResult(

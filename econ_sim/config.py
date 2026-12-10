@@ -130,6 +130,23 @@ class SimulationConfig:
     money_velocity_ceiling: float = 2.25
     money_rate_sensitivity: float = 2.0
 
+    # Phase 6: aggregate foreign sector. Closed preserves Phase 5B behavior.
+    trade_mode: str = "closed"
+    initial_exchange_rate: float = 1.0
+    foreign_annual_growth: float = 0.02
+    foreign_annual_inflation: float = 0.02
+    foreign_interest_rate: float = 0.03
+    export_target_share: float = 0.08
+    import_base_share: float = 0.25
+    export_price_elasticity: float = 1.2
+    import_price_elasticity: float = 1.0
+    import_tariff_rate: float = 0.0
+    fx_trade_sensitivity: float = 0.8
+    fx_interest_sensitivity: float = 0.5
+    fx_inflation_sensitivity: float = 0.4
+    fx_ppp_reversion_speed: float = 0.5
+    fx_max_monthly_change: float = 0.03
+
     @classmethod
     def from_mapping(cls, values: dict[str, Any]) -> "SimulationConfig":
         """Create a config from a dict such as General_Settings key/value pairs."""
@@ -172,6 +189,21 @@ class SimulationConfig:
         return asdict(self)
 
     def validate(self) -> None:
+        if self.trade_mode not in {"closed", "fixed", "floating"}:
+            raise ValueError("trade_mode must be closed, fixed or floating")
+        for name, low, high in (
+            ("initial_exchange_rate", 0.1, 10),
+            ("foreign_annual_growth", -.20, .30), ("foreign_annual_inflation", -.20, .50),
+            ("foreign_interest_rate", 0, .20), ("export_target_share", 0, 1),
+            ("import_base_share", 0, .95), ("import_tariff_rate", 0, 1),
+            ("export_price_elasticity", 0, 5), ("import_price_elasticity", 0, 5),
+            ("fx_trade_sensitivity", 0, 5), ("fx_interest_sensitivity", 0, 5),
+            ("fx_inflation_sensitivity", 0, 5), ("fx_ppp_reversion_speed", 0, 5),
+            ("fx_max_monthly_change", .001, .20),
+        ):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+                raise ValueError(f"{name} must be numeric in [{low}, {high}]")
         if self.money_mode not in {"accounting", "liquidity"}:
             raise ValueError("money_mode must be accounting or liquidity")
         for name, low, high in (("initial_money_velocity", .1, 20), ("annual_money_growth", -.5, 1), ("money_velocity_ceiling", .1, 30), ("money_rate_sensitivity", 0, 20)):

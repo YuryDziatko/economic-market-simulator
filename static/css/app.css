@@ -152,3 +152,9 @@ footer { display: flex; gap: 10px; align-items: center; padding: 22px 2px 0; col
 .report-buttons { display: flex; gap: 10px; white-space: nowrap; }
 @media (max-width: 900px) { .preset-toolbar, .report-actions { align-items: flex-start; flex-direction: column; } .preset-actions, .report-buttons { width: 100%; } .preset-actions select { flex: 1; min-width: 160px; } }
 @media (max-width: 560px) { .preset-actions, .report-buttons { display: grid; grid-template-columns: 1fr; } .preset-actions select { width: 100%; } }
+
+/* Phase 6: international trade */
+.trade-note { margin: -4px 0 14px; }
+.trade-advanced { margin-top: 16px; }
+.trade-advanced .grid { margin-top: 14px; }
+.trade-chart .chart-heading { align-items: flex-start; }

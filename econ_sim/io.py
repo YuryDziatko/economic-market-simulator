@@ -121,7 +121,15 @@ def load_settings(path: Path, *, validate_general: bool = True) -> dict:
     if (investment_demand["Investment Weight"] < 0).any():
         raise ValueError("Investment demand weights cannot be negative")
 
+    # Older settings workbooks remain supported; default category assumptions
+    # are constructed from the seed products in run_simulation when absent.
+    from .trade import validate_trade_weights
+    with pd.ExcelFile(path) as xls:
+        trade_settings = (validate_trade_weights(pd.read_excel(xls, sheet_name="Trade_Settings", header=3))
+                          if "Trade_Settings" in xls.sheet_names else None)
+
     return {
+        "trade_settings": trade_settings,
         "general": general,
         "classes": classes,
         "sizes": sizes,
@@ -167,10 +175,10 @@ def save_outputs(output_dir: Path, **frames):
         df.to_csv(output_dir / f"{name}.csv", index=False)
 
     # This workbook is convenience output when the project is run locally in PyCharm.
-    excel_path = output_dir / "Simulation_Output_Phase5B.xlsx"
+    excel_path = output_dir / "Simulation_Output_Phase6.xlsx"
     with pd.ExcelWriter(excel_path, engine="openpyxl") as writer:
         preferred = [
-            "yearly_summary", "monthly_macro", "monetary_monthly", "policy_history", "households", "companies",
+            "yearly_summary", "monthly_macro", "monetary_monthly", "trade_monthly", "policy_history", "households", "companies",
             "products_seed", "products_final", "product_events", "production",
             "basket_calibration", "household_income_monthly", "government_monthly", "company_events", "market_events"
         ]

@@ -1,5 +1,6 @@
 const integerFields = new Set(["simulation_years", "num_households", "num_companies"]);
 const percentFields = new Set([
+  "foreign_annual_growth", "foreign_annual_inflation", "foreign_interest_rate", "export_target_share", "import_base_share", "import_tariff_rate", "fx_max_monthly_change",
   "annual_money_growth",
   "tax_rate",
   "corporate_profit_tax_rate",
@@ -20,6 +21,7 @@ const percentFields = new Set([
   "max_investment_share_of_funds",
 ]);
 const baselineFields = [
+  "trade_mode", "initial_exchange_rate", "foreign_annual_growth", "foreign_annual_inflation", "foreign_interest_rate", "export_target_share", "import_base_share", "import_tariff_rate", "export_price_elasticity", "import_price_elasticity", "fx_trade_sensitivity", "fx_interest_sensitivity", "fx_inflation_sensitivity", "fx_ppp_reversion_speed", "fx_max_monthly_change",
   "money_mode", "annual_money_growth", "initial_money_velocity", "money_velocity_ceiling", "money_rate_sensitivity",
   "central_bank_mode",
   "simulation_years", "num_households", "num_companies", "target_gini",
@@ -33,6 +35,7 @@ const baselineFields = [
   "max_monthly_capacity_growth", "max_investment_share_of_funds",
 ];
 const scenarioPercentFields = new Set([
+  "foreign_annual_growth", "foreign_annual_inflation", "foreign_interest_rate", "export_target_share", "import_base_share", "import_tariff_rate", "fx_max_monthly_change",
   "annual_money_growth",
   "tax_rate", "corporate_profit_tax_rate", "annual_inflation",
   "demographic_growth", "annual_labor_productivity_growth", "product_innovation_chance",
@@ -46,6 +49,12 @@ const charts = {};
 
 const PRESET_STORAGE_KEY = "economic-market-simulator-presets-v1";
 const BUILTIN_PRESETS = [
+  { name: "Open economy — floating FX", overrides: { trade_mode: "floating" } },
+  { name: "Open economy — fixed FX", overrides: { trade_mode: "fixed" } },
+  { name: "Closed economy", overrides: { trade_mode: "closed" } },
+  { name: "Foreign recession", overrides: { trade_mode: "floating", foreign_annual_growth: -0.05 } },
+  { name: "20% import tariff", overrides: { trade_mode: "floating", import_tariff_rate: 0.20 } },
+  { name: "Weaker starting currency", overrides: { trade_mode: "fixed", initial_exchange_rate: 1.2 } },
   { name: "Tight money — liquidity experiment", overrides: { money_mode: "liquidity", annual_money_growth: -0.05 } },
   { name: "Expanding money — liquidity experiment", overrides: { money_mode: "liquidity", annual_money_growth: 0.10 } },
   { name: "Automatic central bank — inflation", overrides: { central_bank_mode: "inflation_targeting" } },
@@ -128,6 +137,8 @@ function collectInputWarnings() {
   const transfers = numberFromInput("general_transfer_share");
   const interest = numberFromInput("interest_rate");
   const depreciation = numberFromInput("annual_depreciation_rate");
+  const tariff = numberFromInput("import_tariff_rate");
+  if (document.getElementById("trade_mode")?.value !== "closed" && tariff !== null && tariff >= 40) warnings.push("A tariff of 40% or more is a severe protectionist stress scenario; results depend on assumed substitution responses.");
 
   if (pop !== null && Math.abs(pop) >= 5) warnings.push(`Population growth of ${pop}% per year compounds very quickly and can dominate labor-market results.`);
   if (pop !== null && Math.abs(pop) >= 20) warnings.push("Population growth above ±20% is an extreme stress-test assumption rather than a typical demographic scenario.");
@@ -256,6 +267,12 @@ function renderSingleInterpretation(summary, yearly, config) {
     if (config?.money_mode === "accounting") bullets.push("Money is tracked for accounting only in this run; changes in money growth do not change demand, GDP or inflation.");
     else bullets.push(`The experimental liquidity ceiling constrained purchases in ${integer(summary.liquidity_constrained_months)} of the final 12 months. It limits spending rather than imposing a price level; it is not a banking or credit model.`);
   }
+  if (config?.trade_mode !== "closed") {
+    const change = Number(summary.exchange_rate) / Number(config.initial_exchange_rate) - 1;
+    const direction = change > 1e-9 ? "depreciated" : change < -1e-9 ? "appreciated" : "was unchanged";
+    bullets.push(`The domestic currency ${direction} (${pct(change)} change in domestic currency per foreign unit) from its initial rate. The final year exported ${compactMoney(summary.exports)} and imported ${compactMoney(summary.imports)}, giving net exports of ${compactMoney(summary.net_exports)} (${pct(summary.trade_balance_to_gdp)} of GDP).`);
+    bullets.push(`Imported goods and services accounted for ${pct(summary.import_consumption_share)} of realized household expenditure, including tariffs. Government collected ${compactMoney(summary.import_tariff_revenue)} of import duties. Currency effects operate through relative prices and demand; this is not a full foreign-exchange or balance-of-payments model.`);
+  }
   const startProducts = Number(summary.starting_products);
   const finalProducts = Number(summary.final_products);
   if (Number.isFinite(startProducts) && Number.isFinite(finalProducts) && finalProducts !== startProducts) {
@@ -284,6 +301,9 @@ function renderComparisonInterpretation(data, scenarioName) {
   if (dg) bullets.push(`Debt/GDP is ${signedPctPoint(dg.Delta_Percentage_Points)} relative to baseline.`);
 
   if (byKey.money_growth) bullets.push(`Money growth differs by ${signedPctPoint(byKey.money_growth.Delta_Percentage_Points)}; the liquidity ceiling constrained ${integer(scenario.liquidity_constrained_months)} months in the scenario's final year versus ${integer(base.liquidity_constrained_months)} in the baseline. Accounting-only mode does not alter spending.`);
+  if (Number(base.trade_openness) > 0 || Number(scenario.trade_openness) > 0) {
+    bullets.push(`Net exports changed from ${compactMoney(base.net_exports)} to ${compactMoney(scenario.net_exports)}; the end-of-period exchange rate moved from ${Number(base.exchange_rate).toFixed(3)} to ${Number(scenario.exchange_rate).toFixed(3)} domestic units per foreign unit. A higher quote means depreciation.`);
+  }
   const direction = Number(scenario.nominal_gdp) >= Number(base.nominal_gdp) ? "larger" : "smaller";
   document.getElementById("interpretation").innerHTML = `<p><strong>${scenarioName}</strong> ends with a ${direction} nominal economy than the baseline. The bullets below isolate the main final-year differences while both runs use the same random seed.</p><ul>${bullets.map(b => `<li>${b}</li>`).join("")}</ul>`;
 }
@@ -458,7 +478,7 @@ function readBaselineOverrides() {
   for (const key of baselineFields) {
     const el = document.getElementById(key);
     if (!el || el.value === "") continue;
-    let value = ["central_bank_mode", "money_mode"].includes(key) ? el.value : integerFields.has(key) ? parseInt(el.value, 10) : parseFloat(el.value);
+    let value = ["central_bank_mode", "money_mode", "trade_mode"].includes(key) ? el.value : integerFields.has(key) ? parseInt(el.value, 10) : parseFloat(el.value);
     if (percentFields.has(key)) value /= 100;
     overrides[key] = value;
   }
@@ -476,6 +496,7 @@ function readBaselineOverrides() {
 
 function readScenarioOverrides() {
   const keys = [
+    "trade_mode", "initial_exchange_rate", "foreign_annual_growth", "foreign_annual_inflation", "foreign_interest_rate", "export_target_share", "import_base_share", "import_tariff_rate", "export_price_elasticity", "import_price_elasticity", "fx_trade_sensitivity", "fx_interest_sensitivity", "fx_inflation_sensitivity", "fx_ppp_reversion_speed", "fx_max_monthly_change",
     "money_mode", "annual_money_growth", "initial_money_velocity", "money_velocity_ceiling", "money_rate_sensitivity",
     "central_bank_mode",
     "tax_rate", "corporate_profit_tax_rate", "annual_inflation",
@@ -486,7 +507,7 @@ function readScenarioOverrides() {
   for (const key of keys) {
     const el = document.getElementById(`scenario_${key}`);
     if (!el || el.value.trim() === "") continue;
-    let value = ["central_bank_mode", "money_mode"].includes(key) ? el.value : parseFloat(el.value);
+    let value = ["central_bank_mode", "money_mode", "trade_mode"].includes(key) ? el.value : parseFloat(el.value);
     if (scenarioPercentFields.has(key)) value /= 100;
     overrides[key] = value;
   }
@@ -577,6 +598,14 @@ function singleSeriesChart(id, rows, key, label, options = {}) {
 }
 
 function renderSingleCharts(rows) {
+  singleSeriesChart("exchangeRateChart", rows, "Exchange_Rate_End", "Exchange rate", { fractional: true });
+  singleSeriesChart("exportsChart", rows, "Exports", "Exports", { currency: true });
+  singleSeriesChart("importsChart", rows, "Imports", "Imports at border value", { currency: true });
+  singleSeriesChart("tradeBalanceChart", rows, "Net_Exports", "Net exports", { currency: true });
+  singleSeriesChart("tradeShareChart", rows, "Trade_Balance_to_GDP", "Net exports / GDP", { percent: true });
+  singleSeriesChart("tariffChart", rows, "Import_Tariff_Revenue", "Tariff revenue", { currency: true });
+  singleSeriesChart("importPricesChart", rows, "Import_Price_Index_End", "Import price index", { fractional: true });
+  singleSeriesChart("importShareChart", rows, "Import_Consumption_Share", "Import share of consumption", { percent: true });
   singleSeriesChart("moneySupplyChart", rows, "Money_Supply_End", "Money supply", { currency: true });
   singleSeriesChart("moneyGrowthChart", rows, "Money_Growth_YoY", "Money growth", { percent: true });
   singleSeriesChart("moneyVelocityChart", rows, "GDP_Velocity", "GDP velocity (annual turns)", { fractional: true });
@@ -627,6 +656,14 @@ function comparisonMetricChart(id, rows, options = {}) {
 }
 
 function renderComparisonCharts(yearly, summaries, scenarioName) {
+  comparisonMetricChart("exchangeRateChart", yearly.exchange_rate, { fractional: true });
+  comparisonMetricChart("exportsChart", yearly.exports, { currency: true });
+  comparisonMetricChart("importsChart", yearly.imports, { currency: true });
+  comparisonMetricChart("tradeBalanceChart", yearly.net_exports, { currency: true });
+  comparisonMetricChart("tradeShareChart", yearly.trade_balance_to_gdp, { percent: true });
+  comparisonMetricChart("tariffChart", yearly.import_tariff_revenue, { currency: true });
+  comparisonMetricChart("importPricesChart", yearly.import_price_index, { fractional: true });
+  comparisonMetricChart("importShareChart", yearly.import_consumption_share, { percent: true });
   comparisonMetricChart("moneySupplyChart", yearly.money_supply, { currency: true });
   comparisonMetricChart("moneyGrowthChart", yearly.money_growth, { percent: true });
   comparisonMetricChart("moneyVelocityChart", yearly.money_velocity, { fractional: true });
@@ -688,6 +725,14 @@ function renderSingleCards(summary, yearly) {
     card("Private investment", compactMoney(summary.realized_investment)),
     card("Capital stock", compactMoney(summary.capital_stock)),
     card("Capacity utilization", pct(summary.capacity_utilization)),
+    card("Exchange rate", Number(summary.exchange_rate).toFixed(3)),
+    card("Exports", compactMoney(summary.exports)),
+    card("Imports", compactMoney(summary.imports)),
+    card("Net exports", compactMoney(summary.net_exports)),
+    card("Trade balance / GDP", pct(summary.trade_balance_to_gdp)),
+    card("Trade openness", pct(summary.trade_openness)),
+    card("Tariff revenue", compactMoney(summary.import_tariff_revenue)),
+    card("Imported share of consumption", pct(summary.import_consumption_share)),
     card("Money supply", compactMoney(summary.money_supply)),
     card("Money growth", pct(summary.money_growth)),
     card("GDP velocity", decimal(summary.money_velocity)),
@@ -728,6 +773,14 @@ function renderComparisonCards(data) {
     card("Private investment", compactMoney(summary.realized_investment), deltaFor("realized_investment")),
     card("Capital stock", compactMoney(summary.capital_stock), deltaFor("capital_stock")),
     card("Capacity utilization", pct(summary.capacity_utilization), deltaFor("capacity_utilization")),
+    card("Exchange rate", Number(summary.exchange_rate).toFixed(3), deltaFor("exchange_rate")),
+    card("Exports", compactMoney(summary.exports), deltaFor("exports")),
+    card("Imports", compactMoney(summary.imports), deltaFor("imports")),
+    card("Net exports", compactMoney(summary.net_exports), deltaFor("net_exports")),
+    card("Trade balance / GDP", pct(summary.trade_balance_to_gdp), deltaFor("trade_balance_to_gdp")),
+    card("Trade openness", pct(summary.trade_openness), deltaFor("trade_openness")),
+    card("Tariff revenue", compactMoney(summary.import_tariff_revenue), deltaFor("import_tariff_revenue")),
+    card("Imported share of consumption", pct(summary.import_consumption_share), deltaFor("import_consumption_share")),
     card("Money supply", compactMoney(summary.money_supply), deltaFor("money_supply")),
     card("Money growth", pct(summary.money_growth), deltaFor("money_growth")),
     card("GDP velocity", decimal(summary.money_velocity), deltaFor("money_velocity")),

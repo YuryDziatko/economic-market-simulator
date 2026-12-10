@@ -3,6 +3,9 @@ from __future__ import annotations
 from dataclasses import replace
 from .central_bank import decide_rate, lagged_rate
 from .monetary import initial_money, advance_money, liquidity_scale, monetary_metrics, MoneyPeriod
+from .trade import (default_trade_weights, validate_trade_weights, product_trade_weights,
+                    foreign_price_index, next_exchange_rate, import_spending_share,
+                    export_quantity, trade_initial_metrics, TRADE_FLOW_COLUMNS)
 
 import numpy as np
 import pandas as pd
@@ -50,8 +53,12 @@ def simulate(
     rng: np.random.Generator,
     policy_schedule: dict[int, PolicyAction] | None = None,
     policy_agent: DeterministicPolicyAgent | None = None,
+    trade_settings: pd.DataFrame | None = None,
 ):
     config.validate()
+    trade_active = config.trade_mode != "closed"
+    trade_settings = validate_trade_weights(trade_settings) if trade_settings is not None else default_trade_weights(products)
+    exchange_rate = config.initial_exchange_rate
     policy_schedule = normalize_policy_schedule(policy_schedule, simulation_years=config.simulation_years)
     policy_state = PolicyState.from_config(config)
     policy_state.validate()
@@ -285,6 +292,7 @@ def simulate(
     initial_money_period = MoneyPeriod(money_stock, 0., money_stock, money_stock, money_stock * config.money_velocity_ceiling / 12)
     monthly_rows.append({
         **monetary_metrics(initial_money_period, base_gdp_monthly, base_gdp_monthly, base_gdp_monthly, base_gdp_monthly, 1.),
+        **trade_initial_metrics(config, base_gdp_monthly),
         "Period_Month": 0,
         "Year": 0,
         "Month_in_Year": 0,
@@ -374,6 +382,7 @@ def simulate(
         "Period_Month": 0, "Year": 0, "Month_in_Year": 0,
         "Household_Tax_Revenue": period0_household_tax,
         "Corporate_Tax_Revenue": period0_corporate_tax,
+        "Import_Tariff_Revenue": 0.0,
         "Government_Revenue": period0_gross_tax,
         "Unemployment_Benefits": float(period0_labor["Unemployment_Transfers"]),
         "General_Transfers": 0.0,
@@ -786,7 +795,44 @@ def simulate(
         planned_spending *= money_scale
         government_planned_spending *= money_scale
         investment_planned_spending *= money_scale
+        # Foreign supply replaces part of existing household spending, rather than
+        # adding to the household budget. Domestic liquidity is applied first;
+        # the foreign buyer's separately financed exports do not consume this limit.
+        exchange_opening = exchange_rate
+        foreign_level = foreign_price_index(config, t) if trade_active else 1.0
+        if trade_active:
+            last = monthly_rows[-1]
+            exchange_rate = next_exchange_rate(
+                config, exchange_opening,
+                prior_trade_balance_share=last["Trade_Balance_to_GDP"],
+                domestic_interest_rate=policy_state.interest_rate,
+                domestic_inflation=last["Inflation_12M"] if t > 1 else config.annual_inflation,
+                domestic_price_index=last["GDP_Deflator_Index"] / 100.0,
+                foreign_price_level=foreign_price_index(config, t - 1),
+            )
+            import_weight, export_weight = product_trade_weights(product_meta, trade_settings)
+            border_prices = real_base_prices * foreign_level * exchange_rate
+            landed_prices = border_prices * (1.0 + config.import_tariff_rate)
+            import_share = import_spending_share(config, import_weight, current_prices, landed_prices)
+            import_budget = household_demand * current_prices * import_share
+            import_qty = import_budget / np.maximum(landed_prices, 1e-9)
+            household_demand *= 1.0 - import_share
+            export_demand = export_quantity(config, export_weight, baseline_qty, real_base_prices,
+                current_prices, border_prices, base_gdp_monthly, t)
+            # Fixed base-period import mix for CPI; all categories keep their
+            # existing base expenditure weights, including innovation splits.
+            cpi_import_share = import_spending_share(config, import_weight, real_base_prices,
+                real_base_prices * config.initial_exchange_rate * (1.0 + config.import_tariff_rate))
+        else:
+            border_prices = landed_prices = real_base_prices
+            import_qty = import_share = cpi_import_share = export_demand = np.zeros_like(current_prices)
+        import_border_value = import_qty * border_prices
+        import_tariff_value = import_border_value * config.import_tariff_rate if trade_active else np.zeros_like(current_prices)
+        import_landed_value = import_border_value + import_tariff_value
+        # Domestic final demand includes the external buyer, but not imports.
         demand = household_demand + government_demand_qty + investment_demand_qty
+        if trade_active:
+            demand = demand + export_demand
 
         inventory_start = inventory.copy()
         available = current_production + inventory_start
@@ -814,21 +860,51 @@ def simulate(
         household_sales_value = sales_value * household_demand_share
         government_sales_value = sales_value * government_demand_share
         investment_sales_value = sales_value * investment_demand_share
+        export_demand_share = np.divide(export_demand, np.maximum(demand, 1e-9),
+                                        out=np.zeros_like(demand), where=demand > 0)
+        export_sales_qty = sales * export_demand_share
+        export_sales_value = sales_value * export_demand_share
+        export_unmet_qty = unmet_qty * export_demand_share
         household_unmet_qty = unmet_qty * household_demand_share
         government_unmet_qty = unmet_qty * government_demand_share
         investment_unmet_qty = unmet_qty * investment_demand_share
         production_value = current_production * current_prices
-        nominal_gdp = float(np.sum(production_value))
-        real_gdp = float(np.sum(current_production * real_base_prices))
+        domestic_output_value = float(np.sum(production_value))
+        domestic_output_real = float(np.sum(current_production * real_base_prices))
+        imports_value = float(import_border_value.sum())
+        tariff_revenue = float(import_tariff_value.sum())
+        exports_value = float(export_sales_value.sum())
+        net_exports = exports_value - imports_value
+        # Imports are valued at the border; household spending is at the landed
+        # price. Import duties are taxes on products, part of market-price GDP.
+        # In real accounts, use base-period exchange rate, prices and tariff rate.
+        import_base_prices = real_base_prices * config.initial_exchange_rate
+        imports_real = float(np.sum(import_qty * import_base_prices))
+        tariff_revenue_real = imports_real * config.import_tariff_rate if trade_active else 0.0
+        exports_real = float(np.sum(export_sales_qty * real_base_prices))
+        nominal_gdp = domestic_output_value + tariff_revenue
+        real_gdp = domestic_output_real + tariff_revenue_real
 
         # Independent expenditure-side accounting check. Household, government and
         # capital-goods sales plus the change in inventories should reconcile to
         # production GDP (within floating-point tolerance).
         inventory_change_nominal = float(np.sum((inventory_end - inventory_start) * current_prices))
         inventory_change_real = float(np.sum((inventory_end - inventory_start) * real_base_prices))
-        nominal_gdp_expenditure = float(sales_value.sum()) + inventory_change_nominal
-        real_sales_value = float(np.sum(sales * real_base_prices))
-        real_gdp_expenditure = real_sales_value + inventory_change_real
+        domestic_consumption = float(household_sales_value.sum())
+        imported_consumption = float(import_landed_value.sum())
+        domestic_consumption_real = float(np.sum(sales * household_demand_share * real_base_prices))
+        imported_consumption_real = imports_real + tariff_revenue_real
+        government_purchases_real = float(np.sum(sales * government_demand_share * real_base_prices))
+        private_investment_real = float(np.sum(sales * investment_demand_share * real_base_prices))
+        if trade_active:
+            nominal_gdp_expenditure = (domestic_consumption + imported_consumption + float(government_sales_value.sum())
+                + float(investment_sales_value.sum()) + inventory_change_nominal + exports_value - imports_value)
+            real_gdp_expenditure = (domestic_consumption_real + imported_consumption_real + government_purchases_real
+                + private_investment_real + inventory_change_real + exports_real - imports_real)
+        else:
+            # Keep the exact Phase 5B arithmetic in the closed-economy mode.
+            nominal_gdp_expenditure = float(sales_value.sum()) + inventory_change_nominal
+            real_gdp_expenditure = float(np.sum(sales * real_base_prices)) + inventory_change_real
         nominal_accounting_gap = nominal_gdp - nominal_gdp_expenditure
         real_accounting_gap = real_gdp - real_gdp_expenditure
         gdp_deflator = 100.0 * nominal_gdp / max(real_gdp, 1e-9)
@@ -840,7 +916,21 @@ def simulate(
         price_relatives = np.divide(
             current_prices, cpi_ref_prices, out=np.ones_like(current_prices), where=cpi_ref_prices > 0
         )
+        import_price_relative = foreign_level * exchange_rate / config.initial_exchange_rate
+        # Tariff is fixed during a run and is already in the base landed price.
+        # A currency depreciation or foreign inflation raises the import CPI component.
+        if trade_active:
+            price_relatives = ((1.0 - cpi_import_share) * price_relatives
+                               + cpi_import_share * import_price_relative)
         cpi = float(100.0 * np.sum(cpi_weights * price_relatives))
+        # Fixed seed-weight price index for tradable exports (foreign currency).
+        if trade_active:
+            export_index_weights = cpi_weights * export_weight
+            export_price_index = (100.0 * float(np.sum(export_index_weights * current_prices / cpi_ref_prices))
+                                  / float(export_index_weights.sum()) * config.initial_exchange_rate / exchange_rate
+                                  if export_index_weights.sum() > 0 else 100.0)
+        else:
+            export_price_index = 100.0
         inflation_mom = cpi / cpi_history[-1] - 1.0
         inflation_12m = (
             cpi / cpi_history[t - 12] - 1.0
@@ -881,11 +971,12 @@ def simulate(
             realized_government_purchases=realized_government_purchases,
             public_debt_begin=public_debt,
             annual_debt_interest_rate=debt_interest_rate,
+            import_tariff_revenue=tariff_revenue,
         )
         public_debt = fiscal["Public_Debt_End"]
 
         planned_total = float(planned_spending.sum())
-        realized_consumption = float(household_sales_value.sum())
+        realized_consumption = domestic_consumption + imported_consumption
         planned_government_purchases = float(government_planned_spending.sum())
         realized_investment = float(investment_sales_value.sum())
         planned_investment = float(investment_planned_spending.sum())
@@ -893,7 +984,8 @@ def simulate(
         unmet_household_value = float(np.sum(household_unmet_qty * current_prices))
         unmet_government_value = float(np.sum(government_unmet_qty * current_prices))
         unmet_investment_value = float(np.sum(investment_unmet_qty * current_prices))
-        unmet_value = unmet_household_value + unmet_government_value + unmet_investment_value
+        unmet_export_value = float(np.sum(export_unmet_qty * current_prices))
+        unmet_value = unmet_household_value + unmet_government_value + unmet_investment_value + unmet_export_value
         inventory_value = float(np.sum(inventory_end * current_prices))
 
         capital_stock, next_capacity, capital_depreciation, investment_by_recipient = update_capital_and_capacity(
@@ -913,7 +1005,27 @@ def simulate(
         )
 
         monthly_rows.append({
-            **monetary_metrics(money_period, nominal_gdp, real_gdp, unconstrained_purchases, float(sales_value.sum()), money_scale),
+            **monetary_metrics(money_period, nominal_gdp, real_gdp, unconstrained_purchases,
+                               float(sales_value.sum()) + imported_consumption, money_scale),
+            "Exchange_Rate_Begin": exchange_opening,
+            "Exchange_Rate_End": exchange_rate,
+            "Exchange_Rate_Change_MoM": exchange_rate / exchange_opening - 1.0,
+            "Foreign_Price_Index": 100.0 * foreign_level,
+            "Import_Price_Index": 100.0 * import_price_relative,
+            "Export_Price_Index": export_price_index,
+            "Exports": exports_value, "Imports": imports_value, "Net_Exports": net_exports,
+            "Exports_Real": exports_real, "Imports_Real": imports_real,
+            "Import_Tariff_Revenue": tariff_revenue, "Import_Tariff_Revenue_Real": tariff_revenue_real,
+            "Imported_Consumption": imported_consumption, "Domestic_Consumption": domestic_consumption,
+            "Imported_Consumption_Real": imported_consumption_real, "Domestic_Consumption_Real": domestic_consumption_real,
+            "Domestic_Output_Value": domestic_output_value, "Domestic_Output_Real": domestic_output_real,
+            "Government_Purchases_Real": government_purchases_real, "Private_Investment_Real": private_investment_real,
+            "Inventory_Investment_Real": inventory_change_real,
+            "Planned_Exports": float(np.sum(export_demand * current_prices)),
+            "Unmet_Export_Demand_Value": unmet_export_value,
+            "Trade_Balance_to_GDP": net_exports / max(nominal_gdp, 1e-9),
+            "Trade_Openness": (exports_value + imports_value) / max(nominal_gdp, 1e-9),
+            "Import_Consumption_Share": imported_consumption / max(realized_consumption, 1e-9),
             "Period_Month": t,
             "Year": year,
             "Month_in_Year": month_in_year,
@@ -1025,6 +1137,14 @@ def simulate(
                 "Created_Period_Month": int(meta_created_period[i]),
                 "Price": current_prices[i],
                 "Household_Demand": household_demand[i],
+                "Export_Demand": export_demand[i],
+                "Export_Sales": export_sales_qty[i],
+                "Export_Sales_Value": export_sales_value[i],
+                "Import_Quantity": import_qty[i],
+                "Import_Border_Value": import_border_value[i],
+                "Import_Tariff_Value": import_tariff_value[i],
+                "Import_Landed_Price": landed_prices[i] if trade_active else 0.0,
+                "Import_Budget_Share": import_share[i],
                 "Government_Demand": government_demand_qty[i],
                 "Investment_Demand": investment_demand_qty[i],
                 "Demand": demand[i],
@@ -1263,6 +1383,21 @@ def simulate(
         yearly_rows.append({
             "Year": year,
             "Nominal_GDP": nominal_flow,
+            **{col: float(y[col].sum()) for col in TRADE_FLOW_COLUMNS},
+            "Exchange_Rate_End": float(end["Exchange_Rate_End"]),
+            "Exchange_Rate_Change_YoY": float(end["Exchange_Rate_End"] / y.iloc[0]["Exchange_Rate_Begin"] - 1.0),
+            "Import_Price_Index_End": float(end["Import_Price_Index"]),
+            "Export_Price_Index_End": float(end["Export_Price_Index"]),
+            "Foreign_Price_Index_End": float(end["Foreign_Price_Index"]),
+            "Trade_Balance_to_GDP": float(y["Net_Exports"].sum() / max(nominal_flow, 1e-9)),
+            "Trade_Openness": float((y["Exports"].sum() + y["Imports"].sum()) / max(nominal_flow, 1e-9)),
+            "Import_Consumption_Share": float(y["Imported_Consumption"].sum() / max(y["Realized_Consumption_Sales"].sum(), 1e-9)),
+            "Domestic_Output_Value": float(y["Domestic_Output_Value"].sum()),
+            "Domestic_Output_Real": float(y["Domestic_Output_Real"].sum()),
+            "Government_Purchases_Real": float(y["Government_Purchases_Real"].sum()),
+            "Private_Investment_Real": float(y["Private_Investment_Real"].sum()),
+            "Inventory_Investment_Real": float(y["Inventory_Investment_Real"].sum()),
+            "Inventory_Investment_Nominal": float(y["Inventory_Investment_Nominal"].sum()),
             "Money_Supply_End": float(end["Money_Supply_End"]),
             "Average_Money_Supply": float(y["Average_Money_Supply"].mean()),
             "Net_Money_Issuance": float(y["Net_Money_Issuance"].sum()),

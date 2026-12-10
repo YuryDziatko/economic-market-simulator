@@ -77,13 +77,15 @@ def fiscal_update(
     realized_government_purchases: float,
     public_debt_begin: float,
     annual_debt_interest_rate: float,
+    import_tariff_revenue: float = 0.0,
 ) -> dict:
     """Close the government budget and carry the public debt stock forward."""
     debt_begin = max(float(public_debt_begin), 0.0)
     interest = debt_begin * max(float(annual_debt_interest_rate), 0.0) / 12.0
     household_tax = max(float(household_tax_revenue), 0.0)
     corporate_tax = max(float(corporate_tax_revenue), 0.0)
-    revenue = household_tax + corporate_tax
+    tariff = max(float(import_tariff_revenue), 0.0)
+    revenue = household_tax + corporate_tax + tariff
     spending = (
         max(float(unemployment_benefits), 0.0)
         + max(float(general_transfers), 0.0)
@@ -96,6 +98,7 @@ def fiscal_update(
     return {
         "Household_Tax_Revenue": household_tax,
         "Corporate_Tax_Revenue": corporate_tax,
+        "Import_Tariff_Revenue": tariff,
         "Government_Revenue": revenue,
         "Unemployment_Benefits": max(float(unemployment_benefits), 0.0),
         "General_Transfers": max(float(general_transfers), 0.0),

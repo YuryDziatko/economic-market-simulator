@@ -76,6 +76,30 @@
         </div>
       </div>
 
+      <div class="settings-section trade-settings">
+        <h3>International trade <span class="hint">Phase 6 · closed by default</span></h3>
+        <p class="model-note trade-note">One aggregate foreign buyer and supplier. Imports substitute for household purchases; exports compete for domestic output. Exchange rate is domestic currency per foreign currency unit.</p>
+        <div class="grid" id="tradeControls">
+          <label>Trade regime <button class="info-button" type="button" aria-label="About trade regime" data-tooltip="Closed disables trade. Fixed holds the initial exchange rate. Floating responds to trade, rates and inflation.">i</button><select id="trade_mode"><option value="closed">Closed economy</option><option value="fixed">Open — fixed exchange rate</option><option value="floating">Open — floating exchange rate</option></select></label>
+          <label>Initial exchange rate <button class="info-button" type="button" aria-label="About initial exchange rate" data-tooltip="Domestic currency per foreign unit. Higher values mean a weaker domestic currency; 1 is seed-price parity.">i</button> <span class="unit">domestic / foreign</span><input id="initial_exchange_rate" type="number" min="0.1" max="10" step="0.01"></label>
+          <label>Foreign GDP growth <button class="info-button" type="button" aria-label="About foreign gdp growth" data-tooltip="Annual foreign real demand growth. Foreign recessions reduce export orders.">i</button> <span class="unit">%</span><input id="foreign_annual_growth" type="number" min="-20" max="30" step="0.1"></label>
+          <label>Foreign inflation <button class="info-button" type="button" aria-label="About foreign inflation" data-tooltip="Annual growth in foreign supplier prices, before currency conversion.">i</button> <span class="unit">%</span><input id="foreign_annual_inflation" type="number" min="-20" max="50" step="0.1"></label>
+          <label>Foreign interest rate <button class="info-button" type="button" aria-label="About foreign interest rate" data-tooltip="Floating currency responds to the domestic versus foreign policy-rate difference.">i</button> <span class="unit">%</span><input id="foreign_interest_rate" type="number" min="0" max="20" step="0.1"></label>
+          <label>Export demand at parity <button class="info-button" type="button" aria-label="About export demand at parity" data-tooltip="Target foreign demand at equal prices, relative to initial domestic GDP. Actual exports are limited by production.">i</button> <span class="unit">% seed GDP</span><input id="export_target_share" type="number" min="0" max="100" step="1"></label>
+          <label>Import share at parity <button class="info-button" type="button" aria-label="About import share at parity" data-tooltip="Base share of household spending on fully tradable categories, before relative-price substitution. Not a share of GDP.">i</button> <span class="unit">%</span><input id="import_base_share" type="number" min="0" max="95" step="1"></label>
+          <label>Import tariff <button class="info-button" type="button" aria-label="About import tariff" data-tooltip="Tax on foreign goods at the border. Included in the price households pay and received by government.">i</button> <span class="unit">%</span><input id="import_tariff_rate" type="number" min="0" max="100" step="1"></label>
+        </div>
+        <details class="trade-advanced"><summary>Advanced trade and exchange-rate settings</summary>
+          <div class="grid advanced-grid"><label>Export price elasticity <button class="info-button" type="button" aria-label="About export price elasticity" data-tooltip="Foreign buyer responsiveness to relative export prices.">i</button><input id="export_price_elasticity" type="number" min="0" max="5" step="0.1"></label>
+          <label>Import price sensitivity <button class="info-button" type="button" aria-label="About import price sensitivity" data-tooltip="Household import expenditure-share response to relative landed prices.">i</button><input id="import_price_elasticity" type="number" min="0" max="5" step="0.1"></label>
+          <label>FX trade sensitivity <button class="info-button" type="button" aria-label="About fx trade sensitivity" data-tooltip="Trade surpluses create appreciation pressure; deficits create depreciation pressure.">i</button><input id="fx_trade_sensitivity" type="number" min="0" max="5" step="0.1"></label>
+          <label>FX rate sensitivity <button class="info-button" type="button" aria-label="About fx rate sensitivity" data-tooltip="Higher domestic rates relative to foreign rates create appreciation pressure.">i</button><input id="fx_interest_sensitivity" type="number" min="0" max="5" step="0.1"></label>
+          <label>FX inflation sensitivity <button class="info-button" type="button" aria-label="About fx inflation sensitivity" data-tooltip="Higher domestic inflation relative to foreign inflation creates depreciation pressure.">i</button><input id="fx_inflation_sensitivity" type="number" min="0" max="5" step="0.1"></label>
+          <label>FX anchor strength <button class="info-button" type="button" aria-label="About fx anchor strength" data-tooltip="Exchange rate gradually reverts toward a relative price-level anchor.">i</button><input id="fx_ppp_reversion_speed" type="number" min="0" max="5" step="0.1"></label>
+          <label>Max monthly FX movement <button class="info-button" type="button" aria-label="About max monthly fx movement" data-tooltip="Limits the exchange rate change each month in floating mode.">i</button> <span class="unit">%</span><input id="fx_max_monthly_change" type="number" min="0.1" max="20" step="0.1"></label></div>
+        </details>
+      </div>
+
       <details class="advanced-settings">
         <summary>Advanced settings</summary>
         <div class="grid advanced-grid">
@@ -200,6 +224,25 @@
             <input id="scenario_profit_retention_rate" type="number" min="0" max="100" step="1" placeholder="unchanged">
           </label>
         </div>
+        <details class="trade-advanced" open><summary>International trade scenario</summary>
+          <div class="grid scenario-grid">
+          <label>Trade regime <button class="info-button" type="button" aria-label="About trade regime" data-tooltip="Closed disables trade. Fixed holds the initial exchange rate. Floating responds to trade, rates and inflation.">i</button><select id="scenario_trade_mode"><option value="">Unchanged</option><option value="closed">Closed economy</option><option value="fixed">Open — fixed exchange rate</option><option value="floating">Open — floating exchange rate</option></select></label>
+          <label>Initial exchange rate <button class="info-button" type="button" aria-label="About initial exchange rate" data-tooltip="Domestic currency per foreign unit. Higher values mean a weaker domestic currency; 1 is seed-price parity.">i</button> <span class="unit">domestic / foreign</span><input id="scenario_initial_exchange_rate" type="number" min="0.1" max="10" step="0.01" placeholder="unchanged"></label>
+          <label>Foreign GDP growth <button class="info-button" type="button" aria-label="About foreign gdp growth" data-tooltip="Annual foreign real demand growth. Foreign recessions reduce export orders.">i</button> <span class="unit">%</span><input id="scenario_foreign_annual_growth" type="number" min="-20" max="30" step="0.1" placeholder="unchanged"></label>
+          <label>Foreign inflation <button class="info-button" type="button" aria-label="About foreign inflation" data-tooltip="Annual growth in foreign supplier prices, before currency conversion.">i</button> <span class="unit">%</span><input id="scenario_foreign_annual_inflation" type="number" min="-20" max="50" step="0.1" placeholder="unchanged"></label>
+          <label>Foreign interest rate <button class="info-button" type="button" aria-label="About foreign interest rate" data-tooltip="Floating currency responds to the domestic versus foreign policy-rate difference.">i</button> <span class="unit">%</span><input id="scenario_foreign_interest_rate" type="number" min="0" max="20" step="0.1" placeholder="unchanged"></label>
+          <label>Export demand at parity <button class="info-button" type="button" aria-label="About export demand at parity" data-tooltip="Target foreign demand at equal prices, relative to initial domestic GDP. Actual exports are limited by production.">i</button> <span class="unit">% seed GDP</span><input id="scenario_export_target_share" type="number" min="0" max="100" step="1" placeholder="unchanged"></label>
+          <label>Import share at parity <button class="info-button" type="button" aria-label="About import share at parity" data-tooltip="Base share of household spending on fully tradable categories, before relative-price substitution. Not a share of GDP.">i</button> <span class="unit">%</span><input id="scenario_import_base_share" type="number" min="0" max="95" step="1" placeholder="unchanged"></label>
+          <label>Import tariff <button class="info-button" type="button" aria-label="About import tariff" data-tooltip="Tax on foreign goods at the border. Included in the price households pay and received by government.">i</button> <span class="unit">%</span><input id="scenario_import_tariff_rate" type="number" min="0" max="100" step="1" placeholder="unchanged"></label>
+          <label>Export price elasticity <button class="info-button" type="button" aria-label="About export price elasticity" data-tooltip="Foreign buyer responsiveness to relative export prices.">i</button><input id="scenario_export_price_elasticity" type="number" min="0" max="5" step="0.1" placeholder="unchanged"></label>
+          <label>Import price sensitivity <button class="info-button" type="button" aria-label="About import price sensitivity" data-tooltip="Household import expenditure-share response to relative landed prices.">i</button><input id="scenario_import_price_elasticity" type="number" min="0" max="5" step="0.1" placeholder="unchanged"></label>
+          <label>FX trade sensitivity <button class="info-button" type="button" aria-label="About fx trade sensitivity" data-tooltip="Trade surpluses create appreciation pressure; deficits create depreciation pressure.">i</button><input id="scenario_fx_trade_sensitivity" type="number" min="0" max="5" step="0.1" placeholder="unchanged"></label>
+          <label>FX rate sensitivity <button class="info-button" type="button" aria-label="About fx rate sensitivity" data-tooltip="Higher domestic rates relative to foreign rates create appreciation pressure.">i</button><input id="scenario_fx_interest_sensitivity" type="number" min="0" max="5" step="0.1" placeholder="unchanged"></label>
+          <label>FX inflation sensitivity <button class="info-button" type="button" aria-label="About fx inflation sensitivity" data-tooltip="Higher domestic inflation relative to foreign inflation creates depreciation pressure.">i</button><input id="scenario_fx_inflation_sensitivity" type="number" min="0" max="5" step="0.1" placeholder="unchanged"></label>
+          <label>FX anchor strength <button class="info-button" type="button" aria-label="About fx anchor strength" data-tooltip="Exchange rate gradually reverts toward a relative price-level anchor.">i</button><input id="scenario_fx_ppp_reversion_speed" type="number" min="0" max="5" step="0.1" placeholder="unchanged"></label>
+          <label>Max monthly FX movement <button class="info-button" type="button" aria-label="About max monthly fx movement" data-tooltip="Limits the exchange rate change each month in floating mode.">i</button> <span class="unit">%</span><input id="scenario_fx_max_monthly_change" type="number" min="0.1" max="20" step="0.1" placeholder="unchanged"></label>
+          </div>
+        </details>
       </div>
 
       <div id="inputWarnings" class="input-warnings hidden" role="status" aria-live="polite"></div>
@@ -309,6 +352,38 @@
         <article class="chart-card">
           <div class="chart-heading"><h3>Liquidity constraints</h3><p>Months in which the experimental turnover ceiling reduced planned purchases.</p></div>
           <div class="chart-wrap"><canvas id="liquidityChart"></canvas></div>
+        </article>
+        <article class="chart-card trade-chart">
+          <div class="chart-heading"><h3>Exchange rate</h3><p>Domestic currency per foreign unit. Higher = weaker domestic currency.</p></div>
+          <div class="chart-wrap"><canvas id="exchangeRateChart"></canvas></div>
+        </article>
+        <article class="chart-card trade-chart">
+          <div class="chart-heading"><h3>Exports</h3><p>Actual foreign purchases of domestic goods and services.</p></div>
+          <div class="chart-wrap"><canvas id="exportsChart"></canvas></div>
+        </article>
+        <article class="chart-card trade-chart">
+          <div class="chart-heading"><h3>Imports</h3><p>Foreign supplier sales at border value, excluding domestic tariffs.</p></div>
+          <div class="chart-wrap"><canvas id="importsChart"></canvas></div>
+        </article>
+        <article class="chart-card trade-chart">
+          <div class="chart-heading"><h3>Net exports</h3><p>Exports minus imports; negative values indicate a trade deficit.</p></div>
+          <div class="chart-wrap"><canvas id="tradeBalanceChart"></canvas></div>
+        </article>
+        <article class="chart-card trade-chart">
+          <div class="chart-heading"><h3>Trade balance / GDP</h3><p>Annual net exports relative to nominal GDP.</p></div>
+          <div class="chart-wrap"><canvas id="tradeShareChart"></canvas></div>
+        </article>
+        <article class="chart-card trade-chart">
+          <div class="chart-heading"><h3>Tariff revenue</h3><p>Import taxes collected by government.</p></div>
+          <div class="chart-wrap"><canvas id="tariffChart"></canvas></div>
+        </article>
+        <article class="chart-card trade-chart">
+          <div class="chart-heading"><h3>Import price index</h3><p>Landed price index relative to starting prices (100).</p></div>
+          <div class="chart-wrap"><canvas id="importPricesChart"></canvas></div>
+        </article>
+        <article class="chart-card trade-chart">
+          <div class="chart-heading"><h3>Imported share of consumption</h3><p>Landed import expenditure as a share of realized household purchases.</p></div>
+          <div class="chart-wrap"><canvas id="importShareChart"></canvas></div>
         </article>
         <article class="chart-card chart-card-wide">
           <div class="chart-heading"><h3>Economic scale</h3><p>Households, companies and products as the economy evolves.</p></div>

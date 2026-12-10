@@ -1,5 +1,7 @@
 # Economic Market Simulator
 
+**Current release: Phase 6 — International trade and exchange rates.** See [PHASE6_TRADE.md](PHASE6_TRADE.md) for setup, new controls, trade accounting, limitations, and validation. The default trade regime is closed; select open/fixed or open/floating in the web dashboard. `Product_List.xlsx` is unchanged.
+
 A Python agent-style economic simulation with households, companies, products, labor, government, market structure, product innovation, supply/demand adjustment, and monthly/annual macroeconomic reporting.
 
 The current model includes:

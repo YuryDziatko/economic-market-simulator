@@ -14,6 +14,14 @@ from .config import SimulationConfig
 # KPI metadata is intentionally centralized so the terminal, API, and future web UI
 # can all use the same labels and interpretation.
 KPI_REGISTRY: dict[str, dict[str, str]] = {
+    "exchange_rate": {"label": "Exchange rate (domestic / foreign)", "unit": "decimal", "delta": "absolute"},
+    "exports": {"label": "Exports", "unit": "currency", "delta": "absolute"},
+    "imports": {"label": "Imports (border value)", "unit": "currency", "delta": "absolute"},
+    "net_exports": {"label": "Trade balance", "unit": "currency", "delta": "absolute"},
+    "trade_balance_to_gdp": {"label": "Trade balance / GDP", "unit": "percent", "delta": "pp"},
+    "trade_openness": {"label": "Trade openness", "unit": "percent", "delta": "pp"},
+    "import_tariff_revenue": {"label": "Import tariff revenue", "unit": "currency", "delta": "absolute"},
+    "import_consumption_share": {"label": "Imported share of household spending", "unit": "percent", "delta": "pp"},
     "money_supply": {"label": "Money supply", "unit": "currency", "delta": "percent"},
     "money_growth": {"label": "Money growth", "unit": "percent", "delta": "pp"},
     "money_velocity": {"label": "GDP velocity", "unit": "decimal", "delta": "absolute"},
@@ -39,6 +47,8 @@ KPI_REGISTRY: dict[str, dict[str, str]] = {
 }
 
 DEFAULT_KPIS: tuple[str, ...] = (
+    "exchange_rate", "exports", "imports", "net_exports", "trade_balance_to_gdp", "trade_openness",
+    "import_tariff_revenue", "import_consumption_share",
     "money_supply", "money_growth", "money_velocity", "liquidity_constrained_months",
     "nominal_gdp",
     "real_gdp_growth",
@@ -147,6 +157,15 @@ class ScenarioComparison:
     def yearly_dashboard(self) -> dict[str, list[dict[str, Any]]]:
         """JSON-friendly datasets for the six charts planned for the web MVP."""
         metrics = {
+            "exchange_rate": "Exchange_Rate_End",
+            "exports": "Exports",
+            "imports": "Imports",
+            "net_exports": "Net_Exports",
+            "trade_balance_to_gdp": "Trade_Balance_to_GDP",
+            "trade_openness": "Trade_Openness",
+            "import_tariff_revenue": "Import_Tariff_Revenue",
+            "import_consumption_share": "Import_Consumption_Share",
+            "import_price_index": "Import_Price_Index_End",
             "money_supply": "Money_Supply_End",
             "money_growth": "Money_Growth_YoY",
             "money_velocity": "GDP_Velocity",
