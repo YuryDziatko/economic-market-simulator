@@ -310,3 +310,7 @@ See `MODEL_STABILIZATION.md` for details.
 ## Calibrated sticky-price baseline
 
 The current model includes asymmetric nominal price adjustment, inflation expectations, inventory clearance/write-offs, slower production contraction, calibrated labor feedback, and excess-capacity scrapping. See `MODEL_CALIBRATION.md`. The original `data/Product_List.xlsx` remains unchanged and is used only as the permanent seed goods database.
+
+## Phase 5A — Central bank
+
+See [PHASE5A_CENTRAL_BANK.md](PHASE5A_CENTRAL_BANK.md) for the monetary policy modes, quarterly decisions, lagged transmission, dashboard and test instructions.

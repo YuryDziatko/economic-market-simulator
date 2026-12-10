@@ -19,6 +19,7 @@ const percentFields = new Set([
   "max_investment_share_of_funds",
 ]);
 const baselineFields = [
+  "central_bank_mode",
   "simulation_years", "num_households", "num_companies", "target_gini",
   "tax_rate", "corporate_profit_tax_rate", "annual_inflation", "demographic_growth",
   "annual_labor_productivity_growth", "product_innovation_chance",
@@ -42,6 +43,9 @@ const charts = {};
 
 const PRESET_STORAGE_KEY = "economic-market-simulator-presets-v1";
 const BUILTIN_PRESETS = [
+  { name: "Automatic central bank — inflation", overrides: { central_bank_mode: "inflation_targeting" } },
+  { name: "Automatic central bank — dual mandate", overrides: { central_bank_mode: "dual_mandate" } },
+  { name: "Fixed / manual rate", overrides: { central_bank_mode: "fixed" } },
   { name: "Higher income tax", overrides: { tax_rate: 0.30 } },
   { name: "Lower income tax", overrides: { tax_rate: 0.10 } },
   { name: "Inflation shock", overrides: { annual_inflation: 0.08 } },
@@ -311,7 +315,7 @@ function selectedPreset() {
 }
 
 function clearScenarioInputs() {
-  document.querySelectorAll("#scenarioPanel input[type='number']").forEach(el => { el.value = ""; });
+  document.querySelectorAll("#scenarioPanel input[type='number'], #scenarioPanel select[id^='scenario_']").forEach(el => { el.value = ""; });
 }
 
 function applyPreset() {
@@ -443,7 +447,7 @@ function readBaselineOverrides() {
   for (const key of baselineFields) {
     const el = document.getElementById(key);
     if (!el || el.value === "") continue;
-    let value = integerFields.has(key) ? parseInt(el.value, 10) : parseFloat(el.value);
+    let value = key === "central_bank_mode" ? el.value : integerFields.has(key) ? parseInt(el.value, 10) : parseFloat(el.value);
     if (percentFields.has(key)) value /= 100;
     overrides[key] = value;
   }
@@ -461,6 +465,7 @@ function readBaselineOverrides() {
 
 function readScenarioOverrides() {
   const keys = [
+    "central_bank_mode",
     "tax_rate", "corporate_profit_tax_rate", "annual_inflation",
     "demographic_growth", "annual_labor_productivity_growth", "product_innovation_chance",
     "interest_rate", "profit_retention_rate",
@@ -469,7 +474,7 @@ function readScenarioOverrides() {
   for (const key of keys) {
     const el = document.getElementById(`scenario_${key}`);
     if (!el || el.value.trim() === "") continue;
-    let value = parseFloat(el.value);
+    let value = key === "central_bank_mode" ? el.value : parseFloat(el.value);
     if (scenarioPercentFields.has(key)) value /= 100;
     overrides[key] = value;
   }
@@ -496,7 +501,7 @@ function destroyCharts() {
   for (const key of Object.keys(charts)) delete charts[key];
 }
 
-function chartBaseOptions({ percent = false, gini = false, currency = false } = {}) {
+function chartBaseOptions({ percent = false, gini = false, currency = false, xLabel = "Year" } = {}) {
   return {
     responsive: true,
     maintainAspectRatio: false,
@@ -517,14 +522,14 @@ function chartBaseOptions({ percent = false, gini = false, currency = false } = 
       },
     },
     scales: {
-      x: { grid: { display: false }, title: { display: true, text: "Year" } },
+      x: { grid: { display: false }, title: { display: true, text: xLabel } },
       y: {
         beginAtZero: false,
         grid: { color: "rgba(148,163,184,.16)" },
         ticks: {
           callback(value) {
             if (currency) return compactMoney(value);
-            if (percent) return `${(Number(value) * 100).toFixed(0)}%`;
+            if (percent) return `${Number((Number(value) * 100).toFixed(2))}%`;
             if (gini) return Number(value).toFixed(2);
             return integer(value);
           },
@@ -616,6 +621,7 @@ function renderComparisonCharts(yearly, summaries, scenarioName) {
   comparisonMetricChart("investmentChart", yearly.investment, { currency: true });
   comparisonMetricChart("capitalChart", yearly.capital_stock, { currency: true });
   comparisonMetricChart("capacityChart", yearly.capacity_utilization, { percent: true });
+  comparisonMetricChart("policyRateChart", yearly.interest_rate, { percent: true });
 
   const baseline = summaries.Baseline;
   const scenario = summaries[scenarioName];
@@ -648,6 +654,7 @@ function renderSingleCards(summary, yearly) {
     card("Nominal GDP", compactMoney(summary.nominal_gdp)),
     card("Real GDP growth", pct(summary.real_gdp_growth)),
     card("Inflation", pct(summary.inflation)),
+    card("Policy interest rate", pct(summary.policy_interest_rate)),
     card("Unemployment", pct(summary.unemployment_rate)),
     card("Income Gini", decimal(summary.income_gini)),
     card("Debt / GDP", pct(summary.public_debt_to_gdp)),
@@ -683,6 +690,7 @@ function renderComparisonCards(data) {
     card("Nominal GDP", compactMoney(summary.nominal_gdp), deltaFor("nominal_gdp")),
     card("Real GDP growth", pct(summary.real_gdp_growth), deltaFor("real_gdp_growth")),
     card("Inflation", pct(summary.inflation), deltaFor("inflation")),
+    card("Policy interest rate", pct(summary.policy_interest_rate), deltaFor("policy_interest_rate")),
     card("Unemployment", pct(summary.unemployment_rate), deltaFor("unemployment_rate")),
     card("Income Gini", decimal(summary.income_gini), deltaFor("income_gini")),
     card("Debt / GDP", pct(summary.public_debt_to_gdp), deltaFor("public_debt_to_gdp")),
@@ -723,11 +731,31 @@ function renderComparisonTable(data) {
   document.getElementById("comparisonTablePanel").classList.remove("hidden");
 }
 
+function renderMonetaryPolicy(data) {
+  const rows = (data.monthly || []).filter(r => r.Period_Month > 0);
+  const series = [
+    ["Policy rate", "Policy_Interest_Rate", "#2563eb"],
+    ["Inflation (annualized / trailing 12 months)", "Inflation_12M", "#d97706"],
+    ["Consumption effective rate", "Consumption_Effective_Rate", "#059669"],
+    ["Investment effective rate", "Investment_Effective_Rate", "#7c3aed"],
+  ];
+  makeChart("policyRateChart", {
+    type: "line", data: { labels: rows.map(r => `M${r.Period_Month}`),
+      datasets: [...series.map(([label,key,color]) => ({label, data: rows.map(r => r[key]), borderColor:color, pointRadius:0, borderWidth:2})),
+        {label:"Inflation target", data:rows.map(() => data.config.annual_inflation), borderColor:"#64748b", borderDash:[5,4], pointRadius:0}] },
+    options: chartBaseOptions({percent:true, xLabel:"Simulation month"}),
+  });
+  const decisions = (data.policy_history || []).filter(r => r.Decision_Source === "central_bank");
+  const panel = document.getElementById("monetaryHistoryPanel");
+  panel.classList.toggle("hidden", decisions.length === 0);
+  document.getElementById("monetaryHistoryTable").innerHTML = `<thead><tr><th>Year / quarter</th><th>Observed inflation</th><th>Output gap</th><th>Rule target</th><th>Previous rate</th><th>New rate</th></tr></thead><tbody>${decisions.map(r => `<tr><td>${r.Year} / Q${Math.floor((r.Period_Month-1)%12/3)+1}</td><td>${pct(r.Observed_inflation)}</td><td>${pct(r.Observed_output_gap)}</td><td>${pct(r.Target_Interest_Rate)}</td><td>${pct(r.Before_interest_rate)}</td><td>${pct(r.After_interest_rate)}</td></tr>`).join("")}</tbody>`;
+}
+
 async function runSingle(overrides) {
   const response = await fetch("/api/simulate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ overrides, include_monthly: false }),
+    body: JSON.stringify({ overrides, include_monthly: true }),
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.detail || "Simulation failed");
@@ -735,6 +763,7 @@ async function runSingle(overrides) {
 
   renderSingleCards(data.summary, data.yearly);
   renderSingleCharts(data.yearly);
+  renderMonetaryPolicy(data);
   renderStatusBadges(data.summary, data.config?.annual_inflation);
   renderSingleInterpretation(data.summary, data.yearly, data.config);
   document.getElementById("resultTitle").textContent = "Final-year snapshot";
@@ -762,6 +791,7 @@ async function runComparison(baselineOverrides) {
 
   renderComparisonCards(data);
   renderComparisonCharts(data.yearly, data.summaries, scenarioName);
+  document.getElementById("monetaryHistoryPanel").classList.add("hidden");
   renderComparisonTable(data);
   renderStatusBadges(data.summaries[scenarioName], scenarioOverrides?.annual_inflation ?? baselineOverrides?.annual_inflation ?? defaults?.annual_inflation);
   renderComparisonInterpretation(data, scenarioName);
@@ -801,7 +831,7 @@ async function runDashboard() {
 function resetDefaults() {
   if (!defaults) return;
   baselineFields.forEach(key => setInputFromConfig(key, defaults[key]));
-  document.querySelectorAll("#scenarioPanel input[type='number']").forEach(el => { el.value = ""; });
+  document.querySelectorAll("#scenarioPanel input[type='number'], #scenarioPanel select[id^='scenario_']").forEach(el => { el.value = ""; });
   document.getElementById("scenario_name").value = "Alternative policy";
   lastRunRequest = null;
   document.getElementById("reportActions")?.classList.add("hidden");

@@ -59,6 +59,7 @@ class SimulationResult:
             "starting_companies": int(self.config.num_companies),
             "starting_products": int(len(self.products_seed)),
             "final_products": int(len(self.products_final)),
+            "policy_interest_rate": float(final.get("Interest_Rate_End", self.config.interest_rate)),
             "final_year": int(final.get("Year", 0)) if final else 0,
             "nominal_gdp": float(final.get("Nominal_GDP", 0.0)) if final else 0.0,
             "real_gdp_growth": float(final.get("Real_GDP_Growth_YoY", 0.0)) if final else 0.0,

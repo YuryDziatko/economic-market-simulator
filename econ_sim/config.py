@@ -115,6 +115,14 @@ class SimulationConfig:
     underutilization_scrap_threshold: float = 0.65
     annual_underutilization_scrap_rate: float = 0.04
 
+    # Phase 5A (fixed preserves legacy behavior)
+    central_bank_mode: str = "fixed"
+    cb_inflation_response: float = 0.50
+    cb_output_response: float = 0.50
+    cb_max_quarterly_change: float = 0.005
+    cb_consumption_lag: int = 3
+    cb_investment_lag: int = 6
+
     @classmethod
     def from_mapping(cls, values: dict[str, Any]) -> "SimulationConfig":
         """Create a config from a dict such as General_Settings key/value pairs."""
@@ -157,6 +165,17 @@ class SimulationConfig:
         return asdict(self)
 
     def validate(self) -> None:
+        if self.central_bank_mode not in {"fixed", "inflation_targeting", "dual_mandate"}:
+            raise ValueError("Invalid central_bank_mode")
+        for name in ("cb_inflation_response", "cb_output_response"):
+            if not 0 <= getattr(self, name) <= 5:
+                raise ValueError(f"{name} must be in [0, 5]")
+        if not 0 < self.cb_max_quarterly_change <= 0.0075:
+            raise ValueError("cb_max_quarterly_change must be in (0, 0.0075]")
+        for name in ("cb_consumption_lag", "cb_investment_lag"):
+            value = getattr(self, name)
+            if type(value) is not int or not 0 <= value <= 24:
+                raise ValueError(f"{name} must be an integer in [0, 24]")
         if not 0 <= self.target_gini < 1:
             raise ValueError("target_gini must be between 0 and 1")
         if self.num_households <= 0:

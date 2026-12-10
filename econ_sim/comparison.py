@@ -16,6 +16,7 @@ from .config import SimulationConfig
 KPI_REGISTRY: dict[str, dict[str, str]] = {
     "nominal_gdp": {"label": "Nominal GDP", "unit": "currency", "delta": "percent"},
     "real_gdp_growth": {"label": "Real GDP growth", "unit": "percent", "delta": "pp"},
+    "policy_interest_rate": {"label": "Policy interest rate", "unit": "percent", "delta": "pp"},
     "inflation": {"label": "Inflation", "unit": "percent", "delta": "pp"},
     "unemployment_rate": {"label": "Unemployment rate", "unit": "percent", "delta": "pp"},
     "income_gini": {"label": "Income Gini", "unit": "decimal", "delta": "absolute"},
@@ -37,6 +38,7 @@ DEFAULT_KPIS: tuple[str, ...] = (
     "nominal_gdp",
     "real_gdp_growth",
     "inflation",
+    "policy_interest_rate",
     "unemployment_rate",
     "income_gini",
     "public_debt_to_gdp",
@@ -150,6 +152,7 @@ class ScenarioComparison:
             "investment": "Realized_Investment",
             "capital_stock": "Capital_Stock_End",
             "capacity_utilization": "Capacity_Utilization_End",
+            "interest_rate": "Interest_Rate_End",
         }
         return {
             name: self.yearly_metric(column).replace({np.nan: None}).to_dict(orient="records")

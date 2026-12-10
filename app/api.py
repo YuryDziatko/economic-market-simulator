@@ -169,6 +169,7 @@ def simulate_endpoint(request: SimulationRequest) -> dict[str, Any]:
         "config": config.to_dict(),
         "summary": result.summary(),
         "yearly": _records(result.yearly_summary),
+        "policy_history": _records(result.policy_history),
     }
     if request.include_monthly:
         payload["monthly"] = _records(result.monthly_macro)

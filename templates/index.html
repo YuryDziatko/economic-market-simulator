@@ -61,8 +61,11 @@
           <label>Corporate tax <button class="info-button" type="button" aria-label="About corporate tax" data-tooltip="Tax proxy on positive business/capital income. Losses do not create negative tax revenue.">i</button> <span class="unit">%</span>
             <input id="corporate_profit_tax_rate" type="number" min="0" max="100" step="0.5">
           </label>
-          <label>Policy interest rate <button class="info-button" type="button" aria-label="About interest rate" data-tooltip="Annual policy/market interest rate used by Phase 4A. Rates above the neutral rate encourage household saving and reduce desired business expansion investment.">i</button> <span class="unit">%</span>
-            <input id="interest_rate" type="number" min="-10" max="100" step="0.1">
+          <label>Initial policy interest rate <button class="info-button" type="button" aria-label="About interest rate" data-tooltip="Starting nominal policy rate. In automatic mode the central bank adjusts it quarterly. Higher rates encourage household saving and reduce desired business expansion investment.">i</button> <span class="unit">%</span>
+            <input id="interest_rate" type="number" min="0" max="20" step="0.1">
+          </label>
+          <label>Central bank strategy <button class="info-button" type="button" aria-label="About central bank strategy" data-tooltip="Fixed leaves rates under existing policy control. Automatic modes adjust rates quarterly after observing inflation; dual mandate also responds to the output gap.">i</button>
+            <select id="central_bank_mode"><option value="fixed">Fixed / manual rate</option><option value="inflation_targeting">Automatic — inflation targeting</option><option value="dual_mandate">Automatic — dual mandate</option></select>
           </label>
           <label>Inflation target <button class="info-button" type="button" aria-label="About inflation target" data-tooltip="Background annual price pressure. Actual inflation can differ because shortages, surpluses and demand conditions also move prices.">i</button> <span class="unit">%</span>
             <input id="annual_inflation" type="number" min="-20" max="100" step="0.1">
@@ -165,8 +168,11 @@
           <label>New-product chance <span class="unit">%</span>
             <input id="scenario_product_innovation_chance" type="number" min="0" max="100" step="0.1" placeholder="unchanged">
           </label>
+          <label>Central bank strategy
+            <select id="scenario_central_bank_mode"><option value="">Unchanged</option><option value="fixed">Fixed / manual rate</option><option value="inflation_targeting">Automatic — inflation targeting</option><option value="dual_mandate">Automatic — dual mandate</option></select>
+          </label>
           <label>Policy interest rate <span class="unit">%</span>
-            <input id="scenario_interest_rate" type="number" min="-10" max="100" step="0.1" placeholder="unchanged">
+            <input id="scenario_interest_rate" type="number" min="0" max="20" step="0.1" placeholder="unchanged">
           </label>
           <label>Profit retention <span class="unit">%</span>
             <input id="scenario_profit_retention_rate" type="number" min="0" max="100" step="1" placeholder="unchanged">
@@ -263,11 +269,20 @@
           <div class="chart-wrap"><canvas id="capacityChart"></canvas></div>
         </article>
         <article class="chart-card chart-card-wide">
+          <div class="chart-heading"><h3>Monetary policy</h3><p>Policy rate, inflation and transmission lags; comparison mode shows year-end policy rates.</p></div>
+          <div class="chart-wrap"><canvas id="policyRateChart"></canvas></div>
+        </article>
+        <article class="chart-card chart-card-wide">
           <div class="chart-heading"><h3>Economic scale</h3><p>Households, companies and products as the economy evolves.</p></div>
           <div class="chart-wrap"><canvas id="scaleChart"></canvas></div>
         </article>
       </section>
 
+      <section id="monetaryHistoryPanel" class="panel hidden">
+        <div class="panel-heading"><div><p class="section-kicker">Monetary policy</p><h2>Central bank decisions</h2></div></div>
+        <p>Quarterly decisions use only previously completed months. Rates are annual percentages.</p>
+        <div class="table-scroll"><table id="monetaryHistoryTable"></table></div>
+      </section>
       <section id="comparisonTablePanel" class="panel hidden">
         <div class="panel-heading">
           <div><p class="section-kicker">Comparison</p><h2>Baseline vs scenario</h2></div>

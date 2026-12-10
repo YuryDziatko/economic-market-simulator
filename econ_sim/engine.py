@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import replace
+from .central_bank import decide_rate, lagged_rate
+
 import numpy as np
 import pandas as pd
 
@@ -52,6 +55,11 @@ def simulate(
     policy_state = PolicyState.from_config(config)
     policy_state.validate()
     policy_history_rows: list[dict] = []
+    automatic_cb = config.central_bank_mode != "fixed"
+    if automatic_cb and any(a.interest_rate != 0 for a in policy_schedule.values()):
+        raise ValueError("Automatic central bank owns the interest rate; scheduled rate changes are not allowed")
+    rate_history = [policy_state.interest_rate]
+
 
     # Local aliases keep the economic equations readable while SimulationConfig
     # remains the single source of truth for scalar run settings.
@@ -349,6 +357,8 @@ def simulate(
         "Policy_Income_Tax_Rate": policy_state.tax_rate,
         "Policy_Corporate_Tax_Rate": policy_state.corporate_profit_tax_rate,
         "Policy_Interest_Rate": policy_state.interest_rate,
+        "Consumption_Effective_Rate": policy_state.interest_rate,
+        "Investment_Effective_Rate": policy_state.interest_rate,
         "Policy_Government_Purchase_Share": policy_state.government_consumption_share,
         "Policy_General_Transfer_Share": policy_state.general_transfer_share,
         "Policy_Government_Reserve_Share": policy_state.government_reserve_share,
@@ -413,10 +423,13 @@ def simulate(
                 decision_source = "deterministic_agent"
 
         if month_in_year == 1 and action is not None:
+            if automatic_cb and action.interest_rate != 0:
+                action = replace(action, interest_rate=0.0, reason=action.reason + " [Rate proposal omitted: central bank owns rates.]")
             before_policy = policy_state
             policy_state = apply_policy_action(policy_state, action)
             decision = PolicyDecision(year, before_policy, action, policy_state)
             record = decision.to_record()
+            record["Period_Month"] = t
             record["Decision_Source"] = decision_source
             if policy_agent is not None and decision_source == "deterministic_agent":
                 record["Agent_Key"] = policy_agent.key
@@ -441,6 +454,23 @@ def simulate(
                 latest_tax_revenue = float(government_rows[-1].get("Government_Revenue", 0.0))
                 current_government_purchase_budget = latest_tax_revenue * government_consumption_share
                 current_general_transfer_budget = latest_tax_revenue * general_transfer_share
+
+        # Quarterly decisions use completed observations only, first in month 4.
+        if automatic_cb and t > 1 and (t-1) % 3 == 0:
+            last = monthly_rows[-1]
+            potential = base_gdp_monthly * (float(last["Household_Count"]) / config.num_households) * (1 + config.annual_labor_productivity_growth) ** ((t-1)/12)
+            output_gap = float(last["Real_GDP_Monthly_Base_Prices"]) / max(potential, 1e-9) - 1
+            rate_decision = decide_rate(config, policy_state.interest_rate, float(last["Inflation_12M"]), output_gap)
+            before = policy_state
+            action_cb = PolicyAction(interest_rate=rate_decision.new_rate - before.interest_rate, reason="Quarterly central bank rule: inflation and output gap")
+            policy_state = apply_policy_action(before, action_cb)
+            interest_rate = policy_state.interest_rate
+            record = PolicyDecision(year, before, action_cb, policy_state).to_record()
+            record.update(Period_Month=t, Decision_Source="central_bank", Observed_inflation=rate_decision.inflation, Observed_output_gap=output_gap, Target_Interest_Rate=rate_decision.target_rate)
+            policy_history_rows.append(record)
+        rate_history.append(interest_rate)
+        consumption_rate = lagged_rate(rate_history, config.cb_consumption_lag) if automatic_cb else interest_rate
+        investment_rate = lagged_rate(rate_history, config.cb_investment_lag) if automatic_cb else interest_rate
 
         # Annual demographic update and intelligent firm entry/exit at the start
         # of each year after Year 1. Total entry is still tied to real GDP growth;
@@ -641,7 +671,7 @@ def simulate(
             unemployment_transfer_rate=unemployment_transfer_rate,
             corporate_profit_tax_rate=corporate_profit_tax_rate,
             savings_settings=savings_settings,
-            interest_rate=interest_rate,
+            interest_rate=consumption_rate,
             neutral_interest_rate=neutral_interest_rate,
             savings_rate_sensitivity=savings_rate_sensitivity,
             profit_retention_rate=profit_retention_rate,
@@ -673,7 +703,7 @@ def simulate(
             unemployment_transfer_rate=unemployment_transfer_rate,
             corporate_profit_tax_rate=corporate_profit_tax_rate,
             savings_settings=savings_settings,
-            interest_rate=interest_rate,
+            interest_rate=consumption_rate,
             neutral_interest_rate=neutral_interest_rate,
             savings_rate_sensitivity=savings_rate_sensitivity,
             profit_retention_rate=profit_retention_rate,
@@ -702,7 +732,7 @@ def simulate(
             capital_stock,
             recipient_scores,
             annual_depreciation_rate=annual_depreciation_rate,
-            interest_rate=interest_rate,
+            interest_rate=investment_rate,
             neutral_interest_rate=neutral_interest_rate,
             interest_sensitivity=investment_interest_sensitivity,
         )
@@ -947,6 +977,8 @@ def simulate(
             "Policy_Income_Tax_Rate": policy_state.tax_rate,
             "Policy_Corporate_Tax_Rate": policy_state.corporate_profit_tax_rate,
             "Policy_Interest_Rate": policy_state.interest_rate,
+            "Consumption_Effective_Rate": consumption_rate,
+            "Investment_Effective_Rate": investment_rate,
             "Policy_Government_Purchase_Share": policy_state.government_consumption_share,
             "Policy_General_Transfer_Share": policy_state.general_transfer_share,
             "Policy_Government_Reserve_Share": policy_state.government_reserve_share,
@@ -1273,6 +1305,8 @@ def simulate(
             "Income_Tax_Rate_End": float(end["Policy_Income_Tax_Rate"]),
             "Corporate_Tax_Rate_End": float(end["Policy_Corporate_Tax_Rate"]),
             "Interest_Rate_End": float(end["Policy_Interest_Rate"]),
+            "Consumption_Effective_Rate_End": float(end["Consumption_Effective_Rate"]),
+            "Investment_Effective_Rate_End": float(end["Investment_Effective_Rate"]),
             "Government_Purchase_Share_End": float(end["Policy_Government_Purchase_Share"]),
             "General_Transfer_Share_End": float(end["Policy_General_Transfer_Share"]),
             "Unemployment_Benefit_Rate_End": float(end["Policy_Unemployment_Benefit_Rate"]),
